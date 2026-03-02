@@ -1,35 +1,18 @@
-# Maven
-backend/target/
-backend/.mvn/
-backend/mvnw
-backend/mvnw.cmd
-
-# Node
+# Large build artifacts (DO NOT PUSH)
+node_modules/
 frontend/node_modules/
+backend/target/
 frontend/build/
-frontend/.pnp
-frontend/.pnp.js
+.next/
+dist/
 
-# IDE
+# IDE specific (optional but usually ignored)
 .idea/
 .vscode/
-*.iml
-*.iws
-*.ipr
 
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
-*.log
-logs/
-
-# Uploads
-backend/uploads/
-uploads/
-
-# Environment
-.env
-.env.local
-
+# Keep everything else as requested
+!backend/.mvn/
+!backend/mvnw
+!backend/mvnw.cmd
+!backend/uploads/
+!uploads/
