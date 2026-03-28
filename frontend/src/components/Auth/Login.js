@@ -94,6 +94,7 @@ const Login = () => {
         </form>
 
         <div className="auth-footer">
+          <p><button type="button" className="link-button" onClick={() => navigate('/forgot-password')}>Forgot password?</button></p>
           <p>Don't have an account? <a href="/register">Register here</a></p>
         </div>
       </div>

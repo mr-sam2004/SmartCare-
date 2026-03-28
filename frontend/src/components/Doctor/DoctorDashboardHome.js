@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { API_BASE_URL } from '../../utils/api';
 import '../Patient/PatientModules.css';
 
 const DoctorDashboardHome = () => {
@@ -16,9 +17,9 @@ const DoctorDashboardHome = () => {
   const fetchStats = async () => {
     try {
       const [patientsRes, appointmentsRes, emergenciesRes] = await Promise.all([
-        axios.get('http://localhost:8080/api/doctor/patients'),
-        axios.get('http://localhost:8080/api/doctor/appointments'),
-        axios.get('http://localhost:8080/api/doctor/emergency-alerts')
+        axios.get(`${API_BASE_URL}/doctor/patients`),
+        axios.get(`${API_BASE_URL}/doctor/appointments`),
+        axios.get(`${API_BASE_URL}/doctor/emergency-alerts`)
       ]);
 
       const today = new Date().toDateString();

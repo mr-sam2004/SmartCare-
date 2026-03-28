@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { API_BASE_URL } from '../../utils/api';
 import '../Patient/PatientModules.css';
 
 const DoctorAIAssistant = () => {
@@ -10,7 +11,8 @@ const DoctorAIAssistant = () => {
   const [knowledgeForm, setKnowledgeForm] = useState({
     question: '',
     answer: '',
-    category: ''
+    category: '',
+    keywords: ''
   });
 
   useEffect(() => {
@@ -19,7 +21,7 @@ const DoctorAIAssistant = () => {
 
   const fetchKnowledge = async () => {
     try {
-      const response = await axios.get('http://localhost:8080/api/doctor/chatbot/knowledge');
+      const response = await axios.get(`${API_BASE_URL}/doctor/chatbot/knowledge`);
       setKnowledge(response.data);
     } catch (error) {
       console.error('Error fetching knowledge:', error);
@@ -34,7 +36,7 @@ const DoctorAIAssistant = () => {
     setInputMessage('');
 
     try {
-      const response = await axios.post('http://localhost:8080/api/doctor/chatbot/chat', {
+      const response = await axios.post(`${API_BASE_URL}/doctor/chatbot/chat`, {
         message: inputMessage
       });
       setMessages([...messages, userMessage, { text: response.data.response, isUser: false }]);
@@ -50,13 +52,38 @@ const DoctorAIAssistant = () => {
     }
 
     try {
-      await axios.post('http://localhost:8080/api/doctor/chatbot/knowledge', knowledgeForm);
-      setKnowledgeForm({ question: '', answer: '', category: '' });
+      await axios.post(`${API_BASE_URL}/doctor/chatbot/knowledge`, knowledgeForm);
+      setKnowledgeForm({ question: '', answer: '', category: '', keywords: '' });
       setShowKnowledgeForm(false);
       fetchKnowledge();
       alert('Knowledge added successfully');
     } catch (error) {
       alert('Error adding knowledge');
+    }
+  };
+
+  const handleUpdateKnowledge = async (item) => {
+    const question = prompt('Update question', item.question);
+    if (question === null) return;
+    const answer = prompt('Update answer', item.answer);
+    if (answer === null) return;
+    const category = prompt('Update category', item.category || '');
+    if (category === null) return;
+    const keywords = prompt('Update keywords (comma separated)', item.keywords || '');
+    if (keywords === null) return;
+
+    try {
+      await axios.put(`${API_BASE_URL}/doctor/chatbot/knowledge/${item.knowledgeId}`, {
+        ...item,
+        question,
+        answer,
+        category,
+        keywords
+      });
+      fetchKnowledge();
+      alert('Knowledge updated successfully');
+    } catch (error) {
+      alert('Error updating knowledge');
     }
   };
 
@@ -94,6 +121,15 @@ const DoctorAIAssistant = () => {
               type="text"
               value={knowledgeForm.category}
               onChange={(e) => setKnowledgeForm({ ...knowledgeForm, category: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
+            <label>Keywords (comma separated)</label>
+            <input
+              type="text"
+              value={knowledgeForm.keywords}
+              onChange={(e) => setKnowledgeForm({ ...knowledgeForm, keywords: e.target.value })}
+              placeholder="fever, tablet, night"
             />
           </div>
           <button className="btn-primary" onClick={handleAddKnowledge}>Add Knowledge</button>
@@ -162,6 +198,10 @@ const DoctorAIAssistant = () => {
                 <p><strong>Q:</strong> {item.question}</p>
                 <p><strong>A:</strong> {item.answer}</p>
                 {item.category && <p><small>Category: {item.category}</small></p>}
+                {item.keywords && <p><small>Keywords: {item.keywords}</small></p>}
+                <button className="btn-outline" onClick={() => handleUpdateKnowledge(item)} style={{ marginTop: '8px' }}>
+                  Edit
+                </button>
               </div>
             ))}
           </div>

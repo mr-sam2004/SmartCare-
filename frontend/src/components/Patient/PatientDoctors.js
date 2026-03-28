@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { API_BASE_URL } from '../../utils/api';
 import './PatientModules.css';
 
 const PatientDoctors = () => {
@@ -14,7 +15,7 @@ const PatientDoctors = () => {
 
   const fetchDoctors = async () => {
     try {
-      const response = await axios.get('http://localhost:8080/api/public/doctors');
+      const response = await axios.get(`${API_BASE_URL}/public/doctors`);
       setDoctors(response.data);
       setLoading(false);
     } catch (error) {
@@ -72,7 +73,7 @@ const PatientDoctors = () => {
         ) : (
           filteredDoctors.map(doctor => (
             <div key={doctor.doctorId} className="card">
-              <h3>Dr. {doctor.userId}</h3>
+              <h3>Dr. {doctor.fullName || `ID ${doctor.userId}`}</h3>
               <p><strong>Department:</strong> {doctor.department || 'N/A'}</p>
               <p><strong>Qualification:</strong> {doctor.qualification || 'N/A'}</p>
               <p><strong>Experience:</strong> {doctor.experience || 0} years</p>

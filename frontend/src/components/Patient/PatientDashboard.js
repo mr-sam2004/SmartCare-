@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { FaHome, FaUser, FaFileMedicalAlt, FaPills, FaCalendarCheck, FaUserMd, FaExclamationTriangle, FaSignOutAlt } from 'react-icons/fa';

@@ -1,5 +1,6 @@
 package com.smartcare.model;
 
+import com.smartcare.config.AesAttributeConverter;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -22,7 +23,8 @@ public class EmergencyContact {
     @Column(name = "Relationship")
     private String relationship;
 
-    @Column(name = "Phone", nullable = false)
+    @Column(name = "Phone", nullable = false, length = 255)
+    @Convert(converter = AesAttributeConverter.class)
     private String phone;
 
     @Column(name = "CreatedAt")

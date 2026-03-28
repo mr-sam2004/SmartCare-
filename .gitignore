@@ -9,6 +9,16 @@ dist/
 # IDE specific (optional but usually ignored)
 .idea/
 .vscode/
+.classpath
+.project
+.settings/
+.factorypath
+
+# Local logs/db/runtime artifacts
+backend/backend-run.log
+frontend/frontend-run.log
+backend/SmartCareDB*.mv.db
+backend/SmartCareDB*.lock.db
 
 # Keep everything else as requested
 !backend/.mvn/

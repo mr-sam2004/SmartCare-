@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FaHospital, FaUserMd, FaPills, FaFileMedical, FaCalendarCheck, FaRobot, FaExclamationTriangle, FaPhone, FaEnvelope, FaCheckCircle, FaQuoteLeft, FaArrowRight, FaShieldAlt, FaHandHoldingHeart } from 'react-icons/fa';
 import './LandingPage.css';
+import LandingChatbot from './LandingChatbot';
+import LandingChatButton from './LandingChatButton';
+import './LandingChatButton.css';
 
 // Import images
 import heroBg from '../assets/hero_medical_background_1772390109747.png';
@@ -197,6 +200,25 @@ const LandingPage = () => {
         </div>
       </section>
 
+      {/* Chatbot Section */}
+      <section className="landing-chatbot-section">
+        <div className="container">
+          <div className="chatbot-grid">
+            <div className="chatbot-info">
+              <span className="section-tag">CONCIERGE SUPPORT</span>
+              <h2>Ask SmartCare+ anything</h2>
+              <p>Doctors continuously feed answers into our knowledge base. Ask a question and receive curated guidance instantly.</p>
+              <ul className="info-list">
+                <li><FaCheckCircle /> Curated by verified doctors</li>
+                <li><FaCheckCircle /> Logs popular questions for admin insights</li>
+                <li><FaCheckCircle /> Available 24/7 on the public landing page</li>
+              </ul>
+            </div>
+            <LandingChatbot />
+          </div>
+        </div>
+      </section>
+
       {/* Final CTA */}
       <section className="cta-section">
         <div className="cta-content animate-up">
@@ -246,6 +268,7 @@ const LandingPage = () => {
           </div>
         </div>
       </footer>
+      <LandingChatButton />
     </div>
   );
 };

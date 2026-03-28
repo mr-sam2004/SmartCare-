@@ -18,10 +18,11 @@ CREATE TABLE Users (
     Email NVARCHAR(100) UNIQUE NOT NULL,
     Password NVARCHAR(255) NOT NULL,
     Role NVARCHAR(20) NOT NULL CHECK (Role IN ('Patient', 'Doctor', 'Admin')),
-    Phone NVARCHAR(20),
+    Phone NVARCHAR(255),
     Age INT,
     DateOfBirth DATE,
     Gender NVARCHAR(10),
+    ProfilePhotoPath NVARCHAR(500),
     IsActive BIT DEFAULT 1,
     IsApproved BIT DEFAULT 0,
     CreatedAt DATETIME DEFAULT GETDATE(),
@@ -49,6 +50,10 @@ CREATE TABLE Patients (
     UserID INT FOREIGN KEY REFERENCES Users(UserID) ON DELETE CASCADE,
     BloodGroup NVARCHAR(10),
     Address NVARCHAR(500),
+    PastDiseases NVARCHAR(2000),
+    PreviousTreatments NVARCHAR(2000),
+    ChronicConditions NVARCHAR(2000),
+    Allergies NVARCHAR(2000),
     CreatedAt DATETIME DEFAULT GETDATE(),
     UpdatedAt DATETIME DEFAULT GETDATE()
 );
@@ -60,9 +65,22 @@ CREATE TABLE EmergencyContacts (
     PatientID INT FOREIGN KEY REFERENCES Patients(PatientID) ON DELETE CASCADE,
     ContactName NVARCHAR(100) NOT NULL,
     Relationship NVARCHAR(50),
-    Phone NVARCHAR(20) NOT NULL,
+    Phone NVARCHAR(255) NOT NULL,
     CreatedAt DATETIME DEFAULT GETDATE()
 );
+GO
+
+-- Adjust column sizes for encrypted phone numbers (if tables already exist)
+IF EXISTS (SELECT 1 FROM sys.columns WHERE Name = N'Phone' AND Object_ID = Object_ID(N'Users'))
+BEGIN
+    ALTER TABLE Users ALTER COLUMN Phone NVARCHAR(255);
+END
+GO
+
+IF EXISTS (SELECT 1 FROM sys.columns WHERE Name = N'Phone' AND Object_ID = Object_ID(N'EmergencyContacts'))
+BEGIN
+    ALTER TABLE EmergencyContacts ALTER COLUMN Phone NVARCHAR(255) NOT NULL;
+END
 GO
 
 -- Reports Table
@@ -89,6 +107,7 @@ CREATE TABLE Medications (
     Frequency NVARCHAR(50),
     ScheduledTime TIME,
     Status NVARCHAR(20) DEFAULT 'Pending' CHECK (Status IN ('Pending', 'Taken', 'Missed')),
+    IsMissedAlertSent BIT DEFAULT 0,
     TakenAt DATETIME,
     CreatedAt DATETIME DEFAULT GETDATE(),
     UpdatedAt DATETIME DEFAULT GETDATE()
@@ -130,9 +149,19 @@ CREATE TABLE ChatbotKnowledge (
     Question NVARCHAR(500) NOT NULL,
     Answer NVARCHAR(2000) NOT NULL,
     Category NVARCHAR(100),
+    Keywords NVARCHAR(1000),
     CreatedBy INT FOREIGN KEY REFERENCES Users(UserID),
     CreatedAt DATETIME DEFAULT GETDATE(),
     UpdatedAt DATETIME DEFAULT GETDATE()
+);
+GO
+
+-- Chatbot Query Stats (for learning and repeated query monitoring)
+CREATE TABLE ChatbotQueryStats (
+    QueryStatID INT PRIMARY KEY IDENTITY(1,1),
+    QueryText NVARCHAR(1000) NOT NULL UNIQUE,
+    QueryCount INT DEFAULT 1,
+    LastAskedAt DATETIME DEFAULT GETDATE()
 );
 GO
 
@@ -157,6 +186,17 @@ CREATE TABLE EmailLogs (
     Body NVARCHAR(2000),
     Status NVARCHAR(20) DEFAULT 'Sent' CHECK (Status IN ('Sent', 'Failed', 'Pending')),
     SentAt DATETIME DEFAULT GETDATE()
+);
+GO
+
+-- Password Reset Tokens
+CREATE TABLE PasswordResetTokens (
+    ResetTokenID INT PRIMARY KEY IDENTITY(1,1),
+    UserID INT FOREIGN KEY REFERENCES Users(UserID) ON DELETE CASCADE,
+    OtpHash NVARCHAR(255) NOT NULL,
+    ExpiresAt DATETIME NOT NULL,
+    IsVerified BIT DEFAULT 0,
+    CreatedAt DATETIME DEFAULT GETDATE()
 );
 GO
 

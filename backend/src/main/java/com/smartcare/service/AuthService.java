@@ -1,8 +1,6 @@
 package com.smartcare.service;
 
-import com.smartcare.dto.AuthResponse;
-import com.smartcare.dto.LoginRequest;
-import com.smartcare.dto.RegisterRequest;
+import com.smartcare.dto.*;
 import com.smartcare.model.*;
 import com.smartcare.repository.*;
 import com.smartcare.security.JwtUtil;
@@ -11,7 +9,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.Random;
 
 @Service
 public class AuthService {
@@ -30,6 +30,12 @@ public class AuthService {
 
     @Autowired
     private JwtUtil jwtUtil;
+
+    @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
+    private EmailService emailService;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -111,6 +117,77 @@ public class AuthService {
         response.setFullName(user.getFullName());
         response.setMessage("Login successful");
         return response;
+    }
+
+    public AuthResponse requestPasswordReset(ForgotPasswordRequest request) {
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("Account not found"));
+
+        String otp = generateOtp();
+        PasswordResetToken token = passwordResetTokenRepository.findByUserId(user.getUserId())
+                .orElse(new PasswordResetToken());
+        token.setUserId(user.getUserId());
+        token.setOtpHash(passwordEncoder.encode(otp));
+        token.setExpiresAt(LocalDateTime.now().plusMinutes(10));
+        token.setIsVerified(false);
+        passwordResetTokenRepository.save(token);
+
+        emailService.sendPasswordResetOtp(user.getEmail(), user.getFullName(), otp);
+
+        AuthResponse response = new AuthResponse();
+        response.setMessage("OTP sent to registered email");
+        return response;
+    }
+
+    public AuthResponse verifyOtp(VerifyOtpRequest request) {
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("Account not found"));
+        PasswordResetToken token = passwordResetTokenRepository.findByUserId(user.getUserId())
+                .orElseThrow(() -> new RuntimeException("No OTP request found"));
+        validateOtp(token, request.getOtp());
+        token.setIsVerified(true);
+        passwordResetTokenRepository.save(token);
+
+        AuthResponse response = new AuthResponse();
+        response.setMessage("OTP verified. You may reset your password");
+        return response;
+    }
+
+    @Transactional
+    public AuthResponse resetPassword(ResetPasswordRequest request) {
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new RuntimeException("Passwords do not match");
+        }
+
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("Account not found"));
+        PasswordResetToken token = passwordResetTokenRepository.findByUserId(user.getUserId())
+                .orElseThrow(() -> new RuntimeException("No OTP request found"));
+
+        validateOtp(token, request.getOtp());
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+        passwordResetTokenRepository.deleteByUserId(user.getUserId());
+
+        AuthResponse response = new AuthResponse();
+        response.setMessage("Password updated successfully");
+        return response;
+    }
+
+    private void validateOtp(PasswordResetToken token, String otp) {
+        if (token.getExpiresAt() == null || token.getExpiresAt().isBefore(LocalDateTime.now())) {
+            passwordResetTokenRepository.delete(token);
+            throw new RuntimeException("OTP has expired. Please request a new one");
+        }
+        if (!passwordEncoder.matches(otp, token.getOtpHash())) {
+            throw new RuntimeException("Invalid OTP");
+        }
+    }
+
+    private String generateOtp() {
+        int code = new Random().nextInt(900000) + 100000;
+        return String.valueOf(code);
     }
 }
 

@@ -1,14 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import LoadingSpinner from '../LoadingSpinner';
-import { FaSave, FaTimes, FaUser, FaPhone, FaBirthdayCake, FaVenusMars, FaTint, FaMapMarkerAlt } from 'react-icons/fa';
+import { FaSave, FaTimes } from 'react-icons/fa';
+import { API_BASE_URL } from '../../utils/api';
 import './PatientModules.css';
 
 const PatientProfile = () => {
-  const [profile, setProfile] = useState({
-    user: {},
-    patient: {}
-  });
   const [emergencyContacts, setEmergencyContacts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -18,6 +15,8 @@ const PatientProfile = () => {
     relationship: '',
     phone: ''
   });
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState('');
 
   useEffect(() => {
     fetchProfile();
@@ -26,8 +25,10 @@ const PatientProfile = () => {
 
   const fetchProfile = async () => {
     try {
-      const response = await axios.get('http://localhost:8080/api/patient/profile');
-      setProfile(response.data);
+      const response = await axios.get(`${API_BASE_URL}/patient/profile`);
+      if (response.data?.user?.profilePhotoPath) {
+        setPhotoPreview(`${API_BASE_URL}/patient/profile/photo?ts=${Date.now()}`);
+      }
       setFormData({
         fullName: response.data.user?.fullName || '',
         phone: response.data.user?.phone || '',
@@ -35,7 +36,11 @@ const PatientProfile = () => {
         dateOfBirth: response.data.user?.dateOfBirth ? response.data.user.dateOfBirth.split('T')[0] : '',
         gender: response.data.user?.gender || '',
         bloodGroup: response.data.patient?.bloodGroup || '',
-        address: response.data.patient?.address || ''
+        address: response.data.patient?.address || '',
+        pastDiseases: response.data.patient?.pastDiseases || '',
+        previousTreatments: response.data.patient?.previousTreatments || '',
+        chronicConditions: response.data.patient?.chronicConditions || '',
+        allergies: response.data.patient?.allergies || ''
       });
       setLoading(false);
     } catch (error) {
@@ -46,7 +51,7 @@ const PatientProfile = () => {
 
   const fetchEmergencyContacts = async () => {
     try {
-      const response = await axios.get('http://localhost:8080/api/patient/emergency-contacts');
+      const response = await axios.get(`${API_BASE_URL}/patient/emergency-contacts`);
       setEmergencyContacts(response.data);
     } catch (error) {
       console.error('Error fetching emergency contacts:', error);
@@ -55,7 +60,18 @@ const PatientProfile = () => {
 
   const handleUpdate = async () => {
     try {
-      await axios.put('http://localhost:8080/api/patient/profile', formData);
+      await axios.put(`${API_BASE_URL}/patient/profile`, formData);
+
+      if (photoFile) {
+        const payload = new FormData();
+        payload.append('file', photoFile);
+        await axios.post(`${API_BASE_URL}/patient/profile/photo`, payload, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        setPhotoPreview(`${API_BASE_URL}/patient/profile/photo?ts=${Date.now()}`);
+        setPhotoFile(null);
+      }
+
       setEditing(false);
       fetchProfile();
       alert('Profile updated successfully');
@@ -66,7 +82,7 @@ const PatientProfile = () => {
 
   const handleAddContact = async () => {
     try {
-      await axios.post('http://localhost:8080/api/patient/emergency-contact', newContact);
+      await axios.post(`${API_BASE_URL}/patient/emergency-contact`, newContact);
       setNewContact({ contactName: '', relationship: '', phone: '' });
       fetchEmergencyContacts();
     } catch (error) {
@@ -87,6 +103,27 @@ const PatientProfile = () => {
 
       <div className="form-container">
         <h2>Personal Information</h2>
+        <div className="form-group">
+          <label>Profile Photo</label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            {photoPreview ? (
+              <img
+                src={photoPreview}
+                alt="Profile"
+                style={{ width: '72px', height: '72px', borderRadius: '50%', objectFit: 'cover' }}
+              />
+            ) : (
+              <div style={{ width: '72px', height: '72px', borderRadius: '50%', background: '#E8EEF3' }} />
+            )}
+            {editing && (
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+              />
+            )}
+          </div>
+        </div>
         <div className="form-group">
           <label>Full Name</label>
           <input
@@ -158,6 +195,44 @@ const PatientProfile = () => {
           <textarea
             value={formData.address}
             onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+            disabled={!editing}
+            rows="3"
+          />
+        </div>
+
+        <h2 style={{ marginTop: '24px' }}>Previous Medical History</h2>
+        <div className="form-group">
+          <label>Past Diseases</label>
+          <textarea
+            value={formData.pastDiseases}
+            onChange={(e) => setFormData({ ...formData, pastDiseases: e.target.value })}
+            disabled={!editing}
+            rows="3"
+          />
+        </div>
+        <div className="form-group">
+          <label>Previous Treatments</label>
+          <textarea
+            value={formData.previousTreatments}
+            onChange={(e) => setFormData({ ...formData, previousTreatments: e.target.value })}
+            disabled={!editing}
+            rows="3"
+          />
+        </div>
+        <div className="form-group">
+          <label>Chronic Conditions</label>
+          <textarea
+            value={formData.chronicConditions}
+            onChange={(e) => setFormData({ ...formData, chronicConditions: e.target.value })}
+            disabled={!editing}
+            rows="3"
+          />
+        </div>
+        <div className="form-group">
+          <label>Allergies</label>
+          <textarea
+            value={formData.allergies}
+            onChange={(e) => setFormData({ ...formData, allergies: e.target.value })}
             disabled={!editing}
             rows="3"
           />

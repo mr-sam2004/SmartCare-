@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import LandingPage from './components/LandingPage';
 import Login from './components/Auth/Login';
 import Register from './components/Auth/Register';
+import ForgotPassword from './components/Auth/ForgotPassword';
 import PatientDashboard from './components/Patient/PatientDashboard';
 import DoctorDashboard from './components/Doctor/DoctorDashboard';
 import AdminDashboard from './components/Admin/AdminDashboard';
@@ -32,6 +33,7 @@ function AppRoutes() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={isAuthenticated ? <Navigate to={`/${user?.role?.toLowerCase()}/dashboard`} /> : <Login />} />
       <Route path="/register" element={isAuthenticated ? <Navigate to={`/${user?.role?.toLowerCase()}/dashboard`} /> : <Register />} />
+      <Route path="/forgot-password" element={isAuthenticated ? <Navigate to={`/${user?.role?.toLowerCase()}/dashboard`} /> : <ForgotPassword />} />
       
       <Route 
         path="/patient/dashboard/*" 

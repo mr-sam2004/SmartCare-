@@ -1,5 +1,6 @@
 package com.smartcare.model;
 
+import com.smartcare.config.AesAttributeConverter;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -20,7 +21,24 @@ public class Patient {
     private String bloodGroup;
 
     @Column(name = "Address")
+    @Convert(converter = AesAttributeConverter.class)
     private String address;
+
+    @Column(name = "PastDiseases", length = 2000)
+    @Convert(converter = AesAttributeConverter.class)
+    private String pastDiseases;
+
+    @Column(name = "PreviousTreatments", length = 2000)
+    @Convert(converter = AesAttributeConverter.class)
+    private String previousTreatments;
+
+    @Column(name = "ChronicConditions", length = 2000)
+    @Convert(converter = AesAttributeConverter.class)
+    private String chronicConditions;
+
+    @Column(name = "Allergies", length = 2000)
+    @Convert(converter = AesAttributeConverter.class)
+    private String allergies;
 
     @Column(name = "CreatedAt")
     private LocalDateTime createdAt;

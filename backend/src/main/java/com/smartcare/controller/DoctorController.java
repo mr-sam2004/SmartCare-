@@ -3,14 +3,27 @@ package com.smartcare.controller;
 import com.smartcare.model.*;
 import com.smartcare.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import com.smartcare.service.FileStorageService;
+import com.smartcare.service.RealtimeNotificationService;
+import com.smartcare.security.JwtUtil;
+import com.smartcare.service.ChatbotService;
+import com.smartcare.dto.ChatbotRequest;
+import com.smartcare.dto.ChatbotResponse;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/doctor")
@@ -40,6 +53,24 @@ public class DoctorController {
 
     @Autowired
     private ChatHistoryRepository chatHistoryRepository;
+
+    @Autowired
+    private ChatbotQueryStatRepository chatbotQueryStatRepository;
+
+    @Autowired
+    private ReportRepository reportRepository;
+
+    @Autowired
+    private FileStorageService fileStorageService;
+
+    @Autowired
+    private RealtimeNotificationService realtimeNotificationService;
+
+    @Autowired
+    private JwtUtil jwtUtil;
+
+    @Autowired
+    private ChatbotService chatbotService;
 
     private Integer getCurrentUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -87,6 +118,48 @@ public class DoctorController {
         return ResponseEntity.ok(new DoctorProfileResponse(doctor, user));
     }
 
+    @PostMapping("/profile/photo")
+    public ResponseEntity<?> uploadProfilePhoto(@RequestParam("file") MultipartFile file) {
+        try {
+            Integer userId = getCurrentUserId();
+            Optional<User> userOpt = userRepository.findById(userId);
+            if (userOpt.isEmpty()) {
+                return ResponseEntity.notFound().build();
+            }
+
+            String filePath = fileStorageService.storeFile(file);
+            User user = userOpt.get();
+            user.setProfilePhotoPath(filePath);
+            userRepository.save(user);
+
+            return ResponseEntity.ok().body("Profile photo updated");
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Profile photo upload failed: " + e.getMessage());
+        }
+    }
+
+    @GetMapping("/profile/photo")
+    public ResponseEntity<?> getProfilePhoto() {
+        Integer userId = getCurrentUserId();
+        Optional<User> userOpt = userRepository.findById(userId);
+        if (userOpt.isEmpty() || userOpt.get().getProfilePhotoPath() == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        try {
+            String filePath = userOpt.get().getProfilePhotoPath();
+            byte[] fileContent = fileStorageService.loadFile(filePath);
+            MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            String detectedType = Files.probeContentType(Paths.get(filePath));
+            if (detectedType != null) {
+                mediaType = MediaType.parseMediaType(detectedType);
+            }
+            return ResponseEntity.ok().contentType(mediaType).body(fileContent);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
     @GetMapping("/patients")
     public ResponseEntity<List<Patient>> getAllPatients() {
         return ResponseEntity.ok(patientRepository.findAll());
@@ -100,7 +173,34 @@ public class DoctorController {
         }
         Patient patient = patientOpt.get();
         Optional<User> userOpt = userRepository.findById(patient.getUserId());
-        return ResponseEntity.ok(new PatientDetailsResponse(patient, userOpt.orElse(null)));
+        List<Report> reports = reportRepository.findByPatientId(patientId);
+        List<Medication> medications = medicationRepository.findByPatientId(patientId);
+        return ResponseEntity.ok(new PatientDetailsResponse(patient, userOpt.orElse(null), reports, medications));
+    }
+
+    @GetMapping("/reports")
+    public ResponseEntity<List<Report>> getAllReportsForDoctor() {
+        return ResponseEntity.ok(reportRepository.findAll());
+    }
+
+    @GetMapping("/reports/{reportId}/download")
+    public ResponseEntity<?> downloadReport(@PathVariable Integer reportId) {
+        Optional<Report> reportOpt = reportRepository.findById(reportId);
+        if (reportOpt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        try {
+            Report report = reportOpt.get();
+            byte[] fileContent = fileStorageService.loadFile(report.getFilePath());
+            MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            String detectedType = Files.probeContentType(Paths.get(report.getFilePath()));
+            if (detectedType != null) {
+                mediaType = MediaType.parseMediaType(detectedType);
+            }
+            return ResponseEntity.ok().contentType(mediaType).body(fileContent);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Unable to download report");
+        }
     }
 
     @GetMapping("/appointments")
@@ -129,6 +229,15 @@ public class DoctorController {
 
     @PostMapping("/medications")
     public ResponseEntity<Medication> prescribeMedication(@RequestBody Medication medication) {
+        Integer userId = getCurrentUserId();
+        Optional<Doctor> doctorOpt = doctorRepository.findByUserId(userId);
+        if (doctorOpt.isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        medication.setDoctorId(doctorOpt.get().getDoctorId());
+        medication.setStatus("Pending");
+        medication.setIsMissedAlertSent(false);
         medication.setCreatedAt(LocalDateTime.now());
         medication.setUpdatedAt(LocalDateTime.now());
         return ResponseEntity.ok(medicationRepository.save(medication));
@@ -137,6 +246,20 @@ public class DoctorController {
     @GetMapping("/emergency-alerts")
     public ResponseEntity<List<EmergencyLog>> getEmergencyAlerts() {
         return ResponseEntity.ok(emergencyLogRepository.findByStatus("Active"));
+    }
+
+    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<?> subscribeRealtime(@RequestParam("token") String token) {
+        try {
+            String role = jwtUtil.extractRole(token);
+            if (!"Doctor".equals(role)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
+            SseEmitter emitter = realtimeNotificationService.subscribeDoctor();
+            return ResponseEntity.ok(emitter);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
     }
 
     @PutMapping("/emergency-alerts/{emergencyId}/respond")
@@ -175,10 +298,24 @@ public class DoctorController {
         return ResponseEntity.ok(chatbotKnowledgeRepository.save(knowledge));
     }
 
+    @PutMapping("/chatbot/knowledge/{knowledgeId}")
+    public ResponseEntity<?> updateChatbotKnowledge(@PathVariable Integer knowledgeId, @RequestBody ChatbotKnowledge request) {
+        Optional<ChatbotKnowledge> knowledgeOpt = chatbotKnowledgeRepository.findById(knowledgeId);
+        if (knowledgeOpt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        ChatbotKnowledge knowledge = knowledgeOpt.get();
+        knowledge.setQuestion(request.getQuestion());
+        knowledge.setAnswer(request.getAnswer());
+        knowledge.setCategory(request.getCategory());
+        knowledge.setKeywords(request.getKeywords());
+        return ResponseEntity.ok(chatbotKnowledgeRepository.save(knowledge));
+    }
+
     @PostMapping("/chatbot/chat")
-    public ResponseEntity<ChatResponse> chat(@RequestBody ChatRequest request) {
+    public ResponseEntity<ChatbotResponse> chat(@Valid @RequestBody ChatbotRequest request) {
         Integer userId = getCurrentUserId();
-        
+
         // Save user message
         ChatHistory userMessage = new ChatHistory();
         userMessage.setUserId(userId);
@@ -186,16 +323,7 @@ public class DoctorController {
         userMessage.setIsFromUser(true);
         chatHistoryRepository.save(userMessage);
 
-        // Find matching answer from knowledge base
-        String response = "I'm here to help with medication-related questions. Please consult your doctor for specific medical advice.";
-        List<ChatbotKnowledge> knowledgeList = chatbotKnowledgeRepository.findAll();
-        for (ChatbotKnowledge knowledge : knowledgeList) {
-            if (request.getMessage().toLowerCase().contains(knowledge.getQuestion().toLowerCase()) ||
-                knowledge.getQuestion().toLowerCase().contains(request.getMessage().toLowerCase())) {
-                response = knowledge.getAnswer();
-                break;
-            }
-        }
+        String response = chatbotService.generateResponse(request.getMessage());
 
         // Save bot response
         ChatHistory botResponse = new ChatHistory();
@@ -205,7 +333,7 @@ public class DoctorController {
         botResponse.setIsFromUser(false);
         chatHistoryRepository.save(botResponse);
 
-        return ResponseEntity.ok(new ChatResponse(response));
+        return ResponseEntity.ok(new ChatbotResponse(response));
     }
 
     // Inner classes
@@ -243,24 +371,16 @@ public class DoctorController {
     public static class PatientDetailsResponse {
         public Patient patient;
         public User user;
-        public PatientDetailsResponse(Patient patient, User user) {
+        public List<Report> reports;
+        public List<Medication> medications;
+
+        public PatientDetailsResponse(Patient patient, User user, List<Report> reports, List<Medication> medications) {
             this.patient = patient;
             this.user = user;
+            this.reports = reports;
+            this.medications = medications;
         }
     }
 
-    public static class ChatRequest {
-        private String message;
-
-        public String getMessage() { return message; }
-        public void setMessage(String message) { this.message = message; }
-    }
-
-    public static class ChatResponse {
-        public String response;
-        public ChatResponse(String response) {
-            this.response = response;
-        }
-    }
 }
 

@@ -8,5 +8,7 @@ import java.util.List;
 @Repository
 public interface EmailLogRepository extends JpaRepository<EmailLog, Integer> {
     List<EmailLog> findByPatientId(Integer patientId);
+
+    List<EmailLog> findByPatientIdOrderBySentAtDesc(Integer patientId);
 }
 

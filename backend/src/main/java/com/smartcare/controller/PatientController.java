@@ -3,6 +3,7 @@ package com.smartcare.controller;
 import com.smartcare.model.*;
 import com.smartcare.repository.*;
 import com.smartcare.service.FileStorageService;
+import com.smartcare.service.RealtimeNotificationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Optional;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/patient")
@@ -44,6 +50,21 @@ public class PatientController {
 
     @Autowired
     private EmergencyLogRepository emergencyLogRepository;
+
+    @Autowired
+    private EmailLogRepository emailLogRepository;
+
+    private static final Set<String> ALLOWED_REPORT_CATEGORIES = Set.of(
+            "X-Ray", "CT Scan", "MRI", "Blood Test", "Other Diagnosis Reports",
+            "Surgical Reports", "Admission Details", "Discharge Summary"
+    );
+
+    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
+            "application/pdf", "image/png", "image/jpeg", "image/jpg", "image/webp"
+    );
+
+    @Autowired
+    private RealtimeNotificationService realtimeNotificationService;
 
     private Integer getCurrentUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -85,11 +106,57 @@ public class PatientController {
         user.setGender(request.getGender());
         patient.setBloodGroup(request.getBloodGroup());
         patient.setAddress(request.getAddress());
+        patient.setPastDiseases(request.getPastDiseases());
+        patient.setPreviousTreatments(request.getPreviousTreatments());
+        patient.setChronicConditions(request.getChronicConditions());
+        patient.setAllergies(request.getAllergies());
 
         userRepository.save(user);
         patientRepository.save(patient);
 
         return ResponseEntity.ok(new PatientProfileResponse(patient, user));
+    }
+
+    @PostMapping("/profile/photo")
+    public ResponseEntity<?> uploadProfilePhoto(@RequestParam("file") MultipartFile file) {
+        try {
+            Integer userId = getCurrentUserId();
+            Optional<User> userOpt = userRepository.findById(userId);
+            if (userOpt.isEmpty()) {
+                return ResponseEntity.notFound().build();
+            }
+
+            String filePath = fileStorageService.storeFile(file);
+            User user = userOpt.get();
+            user.setProfilePhotoPath(filePath);
+            userRepository.save(user);
+
+            return ResponseEntity.ok().body("Profile photo updated");
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Profile photo upload failed: " + e.getMessage());
+        }
+    }
+
+    @GetMapping("/profile/photo")
+    public ResponseEntity<?> getProfilePhoto() {
+        Integer userId = getCurrentUserId();
+        Optional<User> userOpt = userRepository.findById(userId);
+        if (userOpt.isEmpty() || userOpt.get().getProfilePhotoPath() == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        try {
+            String filePath = userOpt.get().getProfilePhotoPath();
+            byte[] fileContent = fileStorageService.loadFile(filePath);
+            MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            String detectedType = Files.probeContentType(Paths.get(filePath));
+            if (detectedType != null) {
+                mediaType = MediaType.parseMediaType(detectedType);
+            }
+            return ResponseEntity.ok().contentType(mediaType).body(fileContent);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
     }
 
     @PostMapping("/emergency-contact")
@@ -125,8 +192,16 @@ public class PatientController {
                 return ResponseEntity.notFound().build();
             }
 
-            String filePath = fileStorageService.storeFile(file);
+            if (!ALLOWED_REPORT_CATEGORIES.contains(category)) {
+                return ResponseEntity.badRequest().body("Invalid report category");
+            }
+
             String fileType = file.getContentType();
+            if (fileType == null || !ALLOWED_CONTENT_TYPES.contains(fileType.toLowerCase())) {
+                return ResponseEntity.badRequest().body("Only PDF and image files are allowed");
+            }
+
+            String filePath = fileStorageService.storeFile(file);
 
             Report report = new Report();
             report.setPatientId(patientOpt.get().getPatientId());
@@ -155,11 +230,20 @@ public class PatientController {
 
     @GetMapping("/reports/{reportId}/download")
     public ResponseEntity<byte[]> downloadReport(@PathVariable Integer reportId) {
+        Integer userId = getCurrentUserId();
+        Optional<Patient> patientOpt = patientRepository.findByUserId(userId);
+        if (patientOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         Optional<Report> reportOpt = reportRepository.findById(reportId);
         if (reportOpt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         Report report = reportOpt.get();
+        if (!report.getPatientId().equals(patientOpt.get().getPatientId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         try {
             byte[] fileContent = fileStorageService.loadFile(report.getFilePath());
             HttpHeaders headers = new HttpHeaders();
@@ -181,13 +265,32 @@ public class PatientController {
         return ResponseEntity.ok(medicationRepository.findByPatientId(patientOpt.get().getPatientId()));
     }
 
+    @GetMapping("/reminder-logs")
+    public ResponseEntity<?> getReminderLogs() {
+        Integer userId = getCurrentUserId();
+        Optional<Patient> patientOpt = patientRepository.findByUserId(userId);
+        if (patientOpt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(emailLogRepository.findByPatientIdOrderBySentAtDesc(patientOpt.get().getPatientId()));
+    }
+
     @PostMapping("/medications/{medicationId}/taken")
     public ResponseEntity<?> markMedicationTaken(@PathVariable Integer medicationId) {
+        Integer userId = getCurrentUserId();
+        Optional<Patient> patientOpt = patientRepository.findByUserId(userId);
+        if (patientOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         Optional<Medication> medicationOpt = medicationRepository.findById(medicationId);
         if (medicationOpt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         Medication medication = medicationOpt.get();
+        if (!medication.getPatientId().equals(patientOpt.get().getPatientId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         medication.setStatus("Taken");
         medication.setTakenAt(java.time.LocalDateTime.now());
         medicationRepository.save(medication);
@@ -196,11 +299,20 @@ public class PatientController {
 
     @PostMapping("/medications/{medicationId}/missed")
     public ResponseEntity<?> markMedicationMissed(@PathVariable Integer medicationId) {
+        Integer userId = getCurrentUserId();
+        Optional<Patient> patientOpt = patientRepository.findByUserId(userId);
+        if (patientOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         Optional<Medication> medicationOpt = medicationRepository.findById(medicationId);
         if (medicationOpt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         Medication medication = medicationOpt.get();
+        if (!medication.getPatientId().equals(patientOpt.get().getPatientId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         medication.setStatus("Missed");
         medicationRepository.save(medication);
         return ResponseEntity.ok(medication);
@@ -225,7 +337,21 @@ public class PatientController {
         }
         emergency.setPatientId(patientOpt.get().getPatientId());
         emergency.setStatus("Active");
-        return ResponseEntity.ok(emergencyLogRepository.save(emergency));
+        EmergencyLog savedEmergency = emergencyLogRepository.save(emergency);
+
+        Optional<User> userOpt = userRepository.findById(userId);
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("emergencyId", savedEmergency.getEmergencyId());
+        payload.put("patientId", savedEmergency.getPatientId());
+        payload.put("patientName", userOpt.map(User::getFullName).orElse("Unknown Patient"));
+        payload.put("emergencyType", savedEmergency.getEmergencyType());
+        payload.put("description", savedEmergency.getDescription());
+        payload.put("ambulanceRequested", savedEmergency.getAmbulanceRequested());
+        payload.put("createdAt", savedEmergency.getCreatedAt());
+        payload.put("status", savedEmergency.getStatus());
+        realtimeNotificationService.publishEmergency(payload);
+
+        return ResponseEntity.ok(savedEmergency);
     }
 
     // Inner classes for request/response
@@ -246,6 +372,10 @@ public class PatientController {
         private String gender;
         private String bloodGroup;
         private String address;
+        private String pastDiseases;
+        private String previousTreatments;
+        private String chronicConditions;
+        private String allergies;
 
         public String getFullName() { return fullName; }
         public void setFullName(String fullName) { this.fullName = fullName; }
@@ -261,6 +391,14 @@ public class PatientController {
         public void setBloodGroup(String bloodGroup) { this.bloodGroup = bloodGroup; }
         public String getAddress() { return address; }
         public void setAddress(String address) { this.address = address; }
+        public String getPastDiseases() { return pastDiseases; }
+        public void setPastDiseases(String pastDiseases) { this.pastDiseases = pastDiseases; }
+        public String getPreviousTreatments() { return previousTreatments; }
+        public void setPreviousTreatments(String previousTreatments) { this.previousTreatments = previousTreatments; }
+        public String getChronicConditions() { return chronicConditions; }
+        public void setChronicConditions(String chronicConditions) { this.chronicConditions = chronicConditions; }
+        public String getAllergies() { return allergies; }
+        public void setAllergies(String allergies) { this.allergies = allergies; }
     }
 }
 

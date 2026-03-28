@@ -192,4 +192,24 @@ public class EmailService {
             emailLogRepository.save(emailLog);
         }
     }
+
+    public void sendPasswordResetOtp(String email, String fullName, String otp) {
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setTo(email);
+            message.setSubject("SmartCare+ Password Reset OTP");
+            message.setText(String.format(
+                    "Hello %s,\n\n" +
+                            "Use the following One-Time Password (OTP) to reset your SmartCare+ account password:\n" +
+                            "%s\n\n" +
+                            "This OTP is valid for 10 minutes. If you did not request this reset, please contact support immediately.\n\n" +
+                            "SmartCare+ Team",
+                    fullName == null ? "User" : fullName,
+                    otp));
+
+            mailSender.send(message);
+        } catch (Exception e) {
+            System.out.println("Failed to send OTP email: " + e.getMessage());
+        }
+    }
 }

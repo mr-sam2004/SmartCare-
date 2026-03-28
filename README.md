@@ -102,6 +102,7 @@ Frontend runs on `http://localhost:3000`
 - **Patient Management**: View patient profiles, reports, medication history
 - **Prescription Management**: Prescribe medications with dosage and schedule
 - **AI Assistant**: Chatbot for patient queries with customizable knowledge base
+- **Public AI Concierge**: Landing page chatbot that surfaces doctor-curated answers for visitors
 - **Emergency Alerts**: Real-time notifications for patient emergencies
 
 ### 🛠 Admin Domain
@@ -116,9 +117,25 @@ Frontend runs on `http://localhost:3000`
 - JWT-based authentication
 - Role-based access control (RBAC)
 - Password encryption (BCrypt)
+- AES encryption for sensitive fields (phone, address, medical history)
 - Secure file uploads
 - CORS configuration
 - SQL injection prevention (JPA)
+- Password reset workflow with email OTP verification
+
+## 🧭 Deployment Architecture
+
+```
+Browser (React UI)
+    |
+    | HTTPS / REST + SSE
+    v
+Backend Server (Spring Boot API)
+    |
+    | JDBC
+    v
+Database Server (SQL Server)
+```
 
 ## 📧 Email Reminders
 
@@ -171,6 +188,12 @@ The system automatically sends email reminders for medications:
 - File upload directory
 - Email service configuration
 - CORS allowed origins
+- AES secret key: set `AES_SECRET` in environment for field encryption
+- Mail sending: defaults to `umavaishfyproject@gmail.com`. `backend/run-sqlserver.ps1` prompts for the Gmail App Password (use the owner-provided value) before starting the backend, or set `MAIL_PASSWORD` yourself.
+
+### Runtime Profiles
+- `sqlserver` (default): uses SQL Server via `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
+- `h2` (optional): local file-based H2 for quick development (`SPRING_PROFILES_ACTIVE=h2`)
 
 ### Frontend Configuration
 - API base URL: `http://localhost:8080`

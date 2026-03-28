@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { API_BASE_URL } from '../../utils/api';
 import '../Patient/PatientModules.css';
 
 const DoctorProfile = () => {
-  const [profile, setProfile] = useState({ doctor: {}, user: {} });
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [formData, setFormData] = useState({});
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState('');
 
   useEffect(() => {
     fetchProfile();
@@ -14,8 +16,10 @@ const DoctorProfile = () => {
 
   const fetchProfile = async () => {
     try {
-      const response = await axios.get('http://localhost:8080/api/doctor/profile');
-      setProfile(response.data);
+      const response = await axios.get(`${API_BASE_URL}/doctor/profile`);
+      if (response.data?.user?.profilePhotoPath) {
+        setPhotoPreview(`${API_BASE_URL}/doctor/profile/photo?ts=${Date.now()}`);
+      }
       setFormData({
         fullName: response.data.user?.fullName || '',
         department: response.data.doctor?.department || '',
@@ -33,7 +37,18 @@ const DoctorProfile = () => {
 
   const handleUpdate = async () => {
     try {
-      await axios.put('http://localhost:8080/api/doctor/profile', formData);
+      await axios.put(`${API_BASE_URL}/doctor/profile`, formData);
+
+      if (photoFile) {
+        const payload = new FormData();
+        payload.append('file', photoFile);
+        await axios.post(`${API_BASE_URL}/doctor/profile/photo`, payload, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        setPhotoPreview(`${API_BASE_URL}/doctor/profile/photo?ts=${Date.now()}`);
+        setPhotoFile(null);
+      }
+
       setEditing(false);
       fetchProfile();
       alert('Profile updated successfully');
@@ -54,6 +69,27 @@ const DoctorProfile = () => {
       </div>
 
       <div className="form-container">
+        <div className="form-group">
+          <label>Profile Photo</label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            {photoPreview ? (
+              <img
+                src={photoPreview}
+                alt="Profile"
+                style={{ width: '72px', height: '72px', borderRadius: '50%', objectFit: 'cover' }}
+              />
+            ) : (
+              <div style={{ width: '72px', height: '72px', borderRadius: '50%', background: '#E8EEF3' }} />
+            )}
+            {editing && (
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+              />
+            )}
+          </div>
+        </div>
         <div className="form-group">
           <label>Full Name</label>
           <input

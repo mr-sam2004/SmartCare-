@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { FaUpload, FaDownload, FaFileMedicalAlt, FaTimes } from 'react-icons/fa';
+import { FaUpload, FaDownload, FaTimes } from 'react-icons/fa';
 import LoadingSpinner from '../LoadingSpinner';
+import { API_BASE_URL } from '../../utils/api';
 import './PatientModules.css';
 
 const PatientReports = () => {
@@ -20,7 +21,7 @@ const PatientReports = () => {
 
   const fetchReports = async () => {
     try {
-      const response = await axios.get('http://localhost:8080/api/patient/reports');
+      const response = await axios.get(`${API_BASE_URL}/patient/reports`);
       setReports(response.data);
       setLoading(false);
     } catch (error) {
@@ -45,7 +46,7 @@ const PatientReports = () => {
     formData.append('category', uploadData.category);
 
     try {
-      await axios.post('http://localhost:8080/api/patient/reports/upload', formData, {
+      await axios.post(`${API_BASE_URL}/patient/reports/upload`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       setShowUpload(false);
@@ -59,7 +60,7 @@ const PatientReports = () => {
 
   const handleDownload = async (reportId, reportName) => {
     try {
-      const response = await axios.get(`http://localhost:8080/api/patient/reports/${reportId}/download`, {
+      const response = await axios.get(`${API_BASE_URL}/patient/reports/${reportId}/download`, {
         responseType: 'blob'
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -118,7 +119,10 @@ const PatientReports = () => {
               <option value="MRI">MRI</option>
               <option value="CT Scan">CT Scan</option>
               <option value="Ultrasound">Ultrasound</option>
-              <option value="Other">Other</option>
+              <option value="Other Diagnosis Reports">Other Diagnosis Reports</option>
+              <option value="Surgical Reports">Surgical Reports</option>
+              <option value="Admission Details">Admission Details</option>
+              <option value="Discharge Summary">Discharge Summary</option>
             </select>
           </div>
           <div className="form-group">

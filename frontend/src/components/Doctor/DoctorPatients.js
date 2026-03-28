@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { API_BASE_URL } from '../../utils/api';
 import '../Patient/PatientModules.css';
 
 const DoctorPatients = () => {
@@ -13,7 +14,7 @@ const DoctorPatients = () => {
 
   const fetchPatients = async () => {
     try {
-      const response = await axios.get('http://localhost:8080/api/doctor/patients');
+      const response = await axios.get(`${API_BASE_URL}/doctor/patients`);
       setPatients(response.data);
       setLoading(false);
     } catch (error) {
@@ -24,10 +25,27 @@ const DoctorPatients = () => {
 
   const fetchPatientDetails = async (patientId) => {
     try {
-      const response = await axios.get(`http://localhost:8080/api/doctor/patients/${patientId}`);
+      const response = await axios.get(`${API_BASE_URL}/doctor/patients/${patientId}`);
       setSelectedPatient(response.data);
     } catch (error) {
       console.error('Error fetching patient details:', error);
+    }
+  };
+
+  const handleReportDownload = async (reportId, reportName) => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/doctor/reports/${reportId}/download`, {
+        responseType: 'blob'
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', reportName || 'report');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      alert('Error downloading report');
     }
   };
 
@@ -72,6 +90,31 @@ const DoctorPatients = () => {
             <p><strong>Phone:</strong> {selectedPatient.user?.phone || 'N/A'}</p>
             <p><strong>Blood Group:</strong> {selectedPatient.patient?.bloodGroup || 'N/A'}</p>
             <p><strong>Address:</strong> {selectedPatient.patient?.address || 'N/A'}</p>
+            <p><strong>Past Diseases:</strong> {selectedPatient.patient?.pastDiseases || 'N/A'}</p>
+            <p><strong>Previous Treatments:</strong> {selectedPatient.patient?.previousTreatments || 'N/A'}</p>
+            <p><strong>Chronic Conditions:</strong> {selectedPatient.patient?.chronicConditions || 'N/A'}</p>
+            <p><strong>Allergies:</strong> {selectedPatient.patient?.allergies || 'N/A'}</p>
+
+            <h3 style={{ marginTop: '16px' }}>Reports</h3>
+            {selectedPatient.reports?.length ? selectedPatient.reports.map((report) => (
+              <div key={report.reportId} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                <span>- {report.reportName} ({report.category || 'Uncategorized'})</span>
+                <button
+                  className="btn-outline"
+                  onClick={() => handleReportDownload(report.reportId, report.reportName)}
+                  style={{ padding: '6px 12px', fontSize: '12px' }}
+                >
+                  Download
+                </button>
+              </div>
+            )) : <p>No reports available.</p>}
+
+            <h3 style={{ marginTop: '16px' }}>Medication Schedule</h3>
+            {selectedPatient.medications?.length ? selectedPatient.medications.map((medication) => (
+              <p key={medication.medicationId}>
+                - {medication.medicineName} ({medication.dosage || 'N/A'}) | {medication.frequency || 'N/A'} | {medication.status}
+              </p>
+            )) : <p>No medications assigned.</p>}
           </div>
         )}
       </div>

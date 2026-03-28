@@ -19,12 +19,12 @@
    -- Execute database/schema.sql in SSMS
    ```
 
-4. Update database connection in `backend/src/main/resources/application.properties`:
-   ```properties
-   spring.datasource.url=jdbc:sqlserver://localhost:1433;databaseName=SmartCareDB;encrypt=true;trustServerCertificate=true
-   spring.datasource.username=sa
-   spring.datasource.password=YourPassword123
+4. Use the SQL Server profile (`backend/src/main/resources/application-sqlserver.properties`) or the helper script to configure the datasource:
+   ```powershell
+   cd backend
+   .\run-sqlserver.ps1   # prompts for DB password + Gmail app password
    ```
+   > The script sets `SPRING_PROFILES_ACTIVE=sqlserver` automatically and uses the `smartcare_app` login created by `database/schema.sql`.
 
 ## Backend Setup
 
@@ -38,12 +38,10 @@
    mvn clean install
    ```
 
-3. Update email configuration in `src/main/resources/application.properties`:
-   ```properties
-   spring.mail.username=your-email@gmail.com
-   spring.mail.password=your-app-password
-   ```
-   Note: For Gmail, you need to generate an App Password in your Google Account settings.
+3. Email configuration:
+   - Username defaults to `umavaishfyproject@gmail.com`.
+   - Set the Gmail App Password via the helper script (`run-sqlserver.ps1`) or by exporting `MAIL_PASSWORD` before running the backend.
+   - The project owner shared the App Password separately; enter it when prompted.
 
 4. Create uploads directory:
    ```bash
@@ -56,6 +54,18 @@
    ```
 
    Backend will run on `http://localhost:8080`
+
+6. Verify SQL reflection in SSMS (data should appear here when you use the app):
+   ```sql
+   USE SmartCareDB;
+   SELECT COUNT(*) AS users_count FROM Users;
+   SELECT COUNT(*) AS patients_count FROM Patients;
+   SELECT COUNT(*) AS doctors_count FROM Doctors;
+   SELECT TOP 20 * FROM Reports ORDER BY UploadedAt DESC;
+   SELECT TOP 20 * FROM Medications ORDER BY CreatedAt DESC;
+   SELECT TOP 20 * FROM Appointments ORDER BY CreatedAt DESC;
+   SELECT TOP 20 * FROM EmergencyLogs ORDER BY CreatedAt DESC;
+   ```
 
 ## Frontend Setup
 

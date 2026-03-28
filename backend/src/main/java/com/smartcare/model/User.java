@@ -1,5 +1,6 @@
 package com.smartcare.model;
 
+import com.smartcare.config.AesAttributeConverter;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -26,7 +27,8 @@ public class User {
     @Column(name = "Role", nullable = false)
     private String role;
 
-    @Column(name = "Phone")
+    @Column(name = "Phone", length = 255)
+    @Convert(converter = AesAttributeConverter.class)
     private String phone;
 
     @Column(name = "Age")
@@ -37,6 +39,9 @@ public class User {
 
     @Column(name = "Gender")
     private String gender;
+
+    @Column(name = "ProfilePhotoPath")
+    private String profilePhotoPath;
 
     @Column(name = "IsActive")
     private Boolean isActive = true;

@@ -22,6 +22,9 @@ public class ChatbotKnowledge {
     @Column(name = "Category")
     private String category;
 
+    @Column(name = "Keywords", length = 1000)
+    private String keywords;
+
     @Column(name = "CreatedBy")
     private Integer createdBy;
 
